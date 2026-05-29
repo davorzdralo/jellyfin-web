@@ -178,6 +178,7 @@ function getDefaultProfile() {
 
 const PRIMARY_TEXT_TRACK_INDEX = 0;
 const SECONDARY_TEXT_TRACK_INDEX = 1;
+const HLS_AUDIO_DEBUG = '[hls-audio-debug]';
 
 export class HtmlVideoPlayer {
     /**
@@ -455,12 +456,53 @@ export class HtmlVideoPlayer {
                     maxBufferLength: maxBufferLength,
                     maxMaxBufferLength: maxBufferLength,
                     videoPreference: { preferHDR: true },
-                    xhrSetup(xhr) {
+                    xhrSetup(xhr, xhrUrl) {
+                        if (xhrUrl?.includes('stream.m3u8') || xhrUrl?.includes('audio-segment=')) {
+                            console.debug(HLS_AUDIO_DEBUG, 'hls.js request', {
+                                url: xhrUrl,
+                                currentAudioTrack: hls.audioTrack,
+                                audioTracks: hls.audioTracks?.map(track => ({
+                                    id: track.id,
+                                    name: track.name,
+                                    lang: track.lang,
+                                    url: track.url
+                                }))
+                            });
+                        }
                         xhr.withCredentials = includeCorsCredentials;
                     }
                 });
+                console.debug(HLS_AUDIO_DEBUG, 'hls.js loadSource', {
+                    url,
+                    requestedDefaultAudioStreamIndex: options.mediaSource.DefaultAudioStreamIndex,
+                    mediaSourcePath: options.mediaSource.Path
+                });
                 hls.loadSource(url);
                 hls.attachMedia(elem);
+                hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, function () {
+                    console.debug(HLS_AUDIO_DEBUG, 'hls.js audio tracks updated', {
+                        currentAudioTrack: hls.audioTrack,
+                        audioTracks: hls.audioTracks?.map(track => ({
+                            id: track.id,
+                            name: track.name,
+                            lang: track.lang,
+                            url: track.url
+                        }))
+                    });
+                });
+                hls.on(Hls.Events.AUDIO_TRACK_SWITCHING, function (_event, data) {
+                    console.debug(HLS_AUDIO_DEBUG, 'hls.js audio track switching', {
+                        data,
+                        currentAudioTrack: hls.audioTrack
+                    });
+                });
+                hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, function (_event, data) {
+                    console.debug(HLS_AUDIO_DEBUG, 'hls.js audio track switched', {
+                        data,
+                        currentAudioTrack: hls.audioTrack,
+                        activeTrack: hls.audioTracks?.[hls.audioTrack]
+                    });
+                });
 
                 bindEventsToHlsPlayer(this, hls, elem, this.onError, resolve, reject);
 
@@ -801,6 +843,22 @@ export class HtmlVideoPlayer {
 
         const elem = this.#mediaElement;
         if (!elem) {
+            return;
+        }
+
+        if (this._hlsPlayer) {
+            console.debug(HLS_AUDIO_DEBUG, 'setAudioStreamIndex via hls.js', {
+                requestedMediaStreamIndex: index,
+                resolvedHlsAudioIndex: audioIndex,
+                currentHlsAudioTrack: this._hlsPlayer.audioTrack,
+                hlsAudioTracks: this._hlsPlayer.audioTracks?.map(track => ({
+                    id: track.id,
+                    name: track.name,
+                    lang: track.lang,
+                    url: track.url
+                }))
+            });
+            this._hlsPlayer.audioTrack = audioIndex;
             return;
         }
 

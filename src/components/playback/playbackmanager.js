@@ -32,6 +32,7 @@ import { toApi } from 'utils/jellyfin-apiclient/compat';
 import { bindSkipSegment } from './skipsegment.ts';
 
 const UNLIMITED_ITEMS = -1;
+const HLS_AUDIO_DEBUG = '[hls-audio-debug]';
 
 function enableLocalPlaylistManagement(player) {
     if (player.getPlaylist) {
@@ -496,7 +497,25 @@ async function getPlaybackInfo(player, apiClient, item, deviceProfile, mediaSour
 
     query.DeviceProfile = deviceProfile;
 
+    console.debug(HLS_AUDIO_DEBUG, 'getPlaybackInfo request', {
+        itemId,
+        mediaSourceId,
+        liveStreamId,
+        audioStreamIndex: query.AudioStreamIndex,
+        startTimeTicks: query.StartTimeTicks
+    });
+
     const res = await mediaInfoApi.getPostedPlaybackInfo({ itemId: itemId, playbackInfoDto: query });
+    console.debug(HLS_AUDIO_DEBUG, 'getPlaybackInfo response', {
+        playSessionId: res.data?.PlaySessionId,
+        sources: res.data?.MediaSources?.map(source => ({
+            id: source.Id,
+            path: source.Path,
+            defaultAudioStreamIndex: source.DefaultAudioStreamIndex,
+            container: source.Container,
+            transcodingSubProtocol: source.TranscodingSubProtocol
+        }))
+    });
     return res.data;
 }
 
@@ -1321,6 +1340,27 @@ export class PlaybackManager {
 
         self.setAudioStreamIndex = function (index, player) {
             player = player || self._currentPlayer;
+            const currentMediaSource = self.currentMediaSource(player);
+            const isHlsMediaSource = (currentMediaSource?.Container || '').toLowerCase() === 'm3u8'
+                || currentMediaSource?.TranscodingSubProtocol === 'hls';
+
+            console.debug(HLS_AUDIO_DEBUG, 'setAudioStreamIndex', {
+                requestedIndex: index,
+                currentAudioStreamIndex: getPlayerData(player).audioStreamIndex,
+                isHlsMediaSource,
+                currentMediaSourcePath: currentMediaSource?.Path,
+                currentDefaultAudioStreamIndex: currentMediaSource?.DefaultAudioStreamIndex,
+                playMethod: self.playMethod(player),
+                localPlaylistManagement: player ? enableLocalPlaylistManagement(player) : null,
+                playerCanSetAudioStreamIndex: player?.canSetAudioStreamIndex?.()
+            });
+
+            if (isHlsMediaSource) {
+                changeStream(player, getCurrentTicks(player), { AudioStreamIndex: index });
+                getPlayerData(player).audioStreamIndex = index;
+                return;
+            }
+
             if (player && !enableLocalPlaylistManagement(player)) {
                 return player.setAudioStreamIndex(index);
             }
@@ -1331,7 +1371,7 @@ export class PlaybackManager {
             } else {
                 // See if the player supports the track without transcoding
                 player.getDeviceProfile(self.currentItem(player)).then(function (profile) {
-                    if (isAudioStreamSupported(self.currentMediaSource(player), index, profile)) {
+                    if (isAudioStreamSupported(currentMediaSource, index, profile)) {
                         player.setAudioStreamIndex(index);
                         getPlayerData(player).audioStreamIndex = index;
                     } else {
@@ -1734,11 +1774,26 @@ export class PlaybackManager {
                     allowAudioStreamCopy: params.AllowAudioStreamCopy
                 };
 
+                console.debug(HLS_AUDIO_DEBUG, 'changeStream options', {
+                    requestedParams: params,
+                    resolvedAudioStreamIndex: audioStreamIndex,
+                    currentMediaSourceId: currentMediaSource?.Id,
+                    currentMediaSourcePath: currentMediaSource?.Path,
+                    liveStreamId,
+                    ticks
+                });
+
                 getPlaybackInfo(player, apiClient, currentItem, deviceProfile, currentMediaSource.Id, liveStreamId, options).then(function (result) {
                     if (validatePlaybackInfoResult(self, result)) {
                         currentMediaSource = result.MediaSources[0];
 
                         const streamInfo = createStreamInfo(apiClient, currentItem.MediaType, currentItem, currentMediaSource, ticks, player);
+                        console.debug(HLS_AUDIO_DEBUG, 'changeStream streamInfo', {
+                            requestedAudioStreamIndex: audioStreamIndex,
+                            streamUrl: streamInfo.url,
+                            mediaSourcePath: currentMediaSource?.Path,
+                            defaultAudioStreamIndex: currentMediaSource?.DefaultAudioStreamIndex
+                        });
                         streamInfo.fullscreen = currentPlayOptions.fullscreen;
                         streamInfo.lastMediaInfoQuery = lastMediaInfoQuery;
                         streamInfo.resetSubtitleOffset = false;
@@ -2813,7 +2868,8 @@ export class PlaybackManager {
             if (type === 'Video' || type === 'Audio') {
                 contentType = getMimeType(type.toLowerCase(), mediaSourceContainer);
 
-                if (mediaSource.enableDirectPlay) {
+                if (mediaSource.enableDirectPlay
+                    || ((mediaSourceContainer === 'm3u8' || mediaSource.TranscodingSubProtocol === 'hls') && mediaSource.Path)) {
                     mediaUrl = mediaSource.Path;
 
                     playMethod = 'DirectPlay';
@@ -2865,6 +2921,20 @@ export class PlaybackManager {
                 mediaUrl = mediaSource.Path;
                 playMethod = 'DirectPlay';
             }
+
+            console.debug(HLS_AUDIO_DEBUG, 'createStreamInfo result', {
+                type,
+                itemId: item.Id,
+                mediaSourceId: mediaSource.Id,
+                mediaSourcePath: mediaSource.Path,
+                defaultAudioStreamIndex: mediaSource.DefaultAudioStreamIndex,
+                mediaUrl,
+                mediaSourceContainer,
+                playMethod,
+                supportsDirectPlay: mediaSource.SupportsDirectPlay,
+                supportsDirectStream: mediaSource.SupportsDirectStream,
+                supportsTranscoding: mediaSource.SupportsTranscoding
+            });
 
             const resultInfo = {
                 url: mediaUrl,

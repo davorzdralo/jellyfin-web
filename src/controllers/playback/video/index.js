@@ -34,6 +34,8 @@ import { setBackdropTransparency, TRANSPARENCY_LEVEL } from '../../../components
 import { pluginManager } from '../../../components/pluginManager';
 import { PluginType } from '../../../types/plugin.ts';
 
+const HLS_AUDIO_DEBUG = '[hls-audio-debug]';
+
 function getOpenedDialog() {
     return document.querySelector('.dialogContainer .dialog.opened');
 }
@@ -1043,6 +1045,17 @@ export default function (view) {
                 positionTo: positionTo
             }).then(function (id) {
                 const index = parseInt(id, 10);
+
+                console.debug(HLS_AUDIO_DEBUG, 'picker selected', {
+                    selectedIndex: index,
+                    currentIndex,
+                    audioTracks: audioTracks.map(track => ({
+                        index: track.Index,
+                        displayTitle: track.DisplayTitle,
+                        path: track.Path,
+                        isDefault: track.IsDefault
+                    }))
+                });
 
                 if (index !== currentIndex) {
                     playbackManager.setAudioStreamIndex(index, player);
@@ -2070,4 +2083,3 @@ export default function (view) {
         });
     }
 }
-
