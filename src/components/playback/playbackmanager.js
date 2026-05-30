@@ -4118,6 +4118,22 @@ export class PlaybackManager {
         }).sort(itemHelper.sortTracks);
     }
 
+    supportsHlsQualitySelection(player = this._currentPlayer) {
+        return !!player?.supportsHlsQualitySelection?.();
+    }
+
+    getHlsQualityLevels(player = this._currentPlayer) {
+        return player?.getHlsQualityLevels?.() || [];
+    }
+
+    getHlsQualitySelection(player = this._currentPlayer) {
+        return player?.getHlsQualitySelection?.() || null;
+    }
+
+    setHlsQualityLevel(levelIndex, player = this._currentPlayer) {
+        player?.setHlsQualityLevel?.(levelIndex);
+    }
+
     getSupportedCommands(player) {
         player = player || this._currentPlayer || { isLocalPlayer: true };
 

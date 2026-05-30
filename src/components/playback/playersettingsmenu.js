@@ -3,8 +3,13 @@ import { playbackManager } from '../playback/playbackmanager';
 import globalize from 'lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import qualityoptions from '../qualityOptions';
+import { getHlsQualityMenuItems, getHlsQualitySecondaryText as getHlsQualitySecondaryTextFromLevels } from '../../utils/hlsQualityLevels';
 
 function showQualityMenu(player, btn) {
+    if (playbackManager.supportsHlsQualitySelection(player)) {
+        return showHlsQualityMenu(player, btn);
+    }
+
     const videoStream = playbackManager.currentMediaSource(player).MediaStreams.filter(function (stream) {
         return stream.Type === 'Video';
     })[0];
@@ -54,6 +59,25 @@ function showQualityMenu(player, btn) {
     });
 }
 
+function showHlsQualityMenu(player, btn) {
+    const levels = playbackManager.getHlsQualityLevels(player);
+    const selection = playbackManager.getHlsQualitySelection(player);
+    const menuItems = getHlsQualityMenuItems(levels, selection, globalize.translate('Auto'));
+    const selectedItem = menuItems.find(item => item.selected);
+
+    return actionsheet.show({
+        items: menuItems,
+        positionTo: btn
+    }).then(function (id) {
+        const selectedId = id?.toString();
+        if (!selectedId || selectedId === selectedItem?.id) {
+            return;
+        }
+
+        playbackManager.setHlsQualityLevel(parseInt(selectedId, 10), player);
+    });
+}
+
 function showRepeatModeMenu(player, btn) {
     const menuItems = [];
     const currentValue = playbackManager.getRepeatMode(player);
@@ -87,6 +111,14 @@ function showRepeatModeMenu(player, btn) {
 }
 
 function getQualitySecondaryText(player) {
+    if (playbackManager.supportsHlsQualitySelection(player)) {
+        return getHlsQualitySecondaryTextFromLevels(
+            playbackManager.getHlsQualityLevels(player),
+            playbackManager.getHlsQualitySelection(player),
+            globalize.translate('Auto')
+        );
+    }
+
     const state = playbackManager.getPlayerState(player);
 
     const videoStream = playbackManager.currentMediaSource(player).MediaStreams.filter(function (stream) {
@@ -199,8 +231,9 @@ function showWithUser(options, player, user) {
         });
     }
 
-    if (options.quality && supportedCommands.includes('SetMaxStreamingBitrate')
-            && user?.Policy?.EnableVideoPlaybackTranscoding) {
+    if ((playbackManager.supportsHlsQualitySelection(player)
+            || (options.quality && supportedCommands.includes('SetMaxStreamingBitrate')
+                && user?.Policy?.EnableVideoPlaybackTranscoding))) {
         const secondaryQualityText = getQualitySecondaryText(player);
 
         menuItems.push({

@@ -387,6 +387,12 @@ export default function (view) {
         }
     }
 
+    function ignoreActionSheetDismissal(err) {
+        if (err?.message !== 'ActionSheet closed without resolving') {
+            throw err;
+        }
+    }
+
     function onPointerMove(e) {
         if ((e.pointerType || (layoutManager.mobile ? 'touch' : 'mouse')) === 'mouse') {
             const eventX = e.screenX || e.clientX || 0;
@@ -972,13 +978,13 @@ export default function (view) {
                     mediaType: 'Video',
                     player: player,
                     positionTo: btn,
-                    quality: state.MediaSource?.SupportsTranscoding,
+                    quality: state.MediaSource?.SupportsTranscoding || playbackManager.supportsHlsQualitySelection(player),
                     stats: true,
                     suboffset: showSubOffset,
                     onOption: onSettingsOption
                 }).finally(() => {
                     resetIdle();
-                });
+                }).catch(ignoreActionSheetDismissal);
 
                 setTimeout(resetIdle, 0);
             }
@@ -1062,7 +1068,7 @@ export default function (view) {
                 }
             }).finally(() => {
                 resetIdle();
-            });
+            }).catch(ignoreActionSheetDismissal);
 
             setTimeout(resetIdle, 0);
         });
@@ -1110,7 +1116,7 @@ export default function (view) {
         })
             .finally(() => {
                 resetIdle();
-            });
+            }).catch(ignoreActionSheetDismissal);
 
         setTimeout(resetIdle, 0);
     }
@@ -1189,7 +1195,7 @@ export default function (view) {
                 toggleSubtitleSync();
             }).finally(() => {
                 resetIdle();
-            });
+            }).catch(ignoreActionSheetDismissal);
 
             setTimeout(resetIdle, 0);
         });

@@ -881,6 +881,46 @@ export class HtmlVideoPlayer {
         }
     }
 
+    supportsHlsQualitySelection() {
+        return !!this._hlsPlayer?.levels?.length;
+    }
+
+    getHlsQualityLevels() {
+        const levels = this._hlsPlayer?.levels || [];
+
+        return levels.map((level, index) => ({
+            index,
+            height: level.height || null,
+            width: level.width || null,
+            bitrate: level.bitrate || level.maxBitrate || 0,
+            name: level.height ? `${level.height}p` : `${Math.round((level.bitrate || level.maxBitrate || 0) / 1000000)} Mbps`
+        }));
+    }
+
+    getHlsQualitySelection() {
+        if (!this._hlsPlayer) {
+            return null;
+        }
+
+        const manualLevel = this._hlsPlayer.manualLevel;
+        const isAuto = manualLevel == null || manualLevel === -1;
+
+        return {
+            isAuto,
+            currentLevel: isAuto ? this._hlsPlayer.currentLevel : manualLevel,
+            nextLevel: this._hlsPlayer.nextLevel
+        };
+    }
+
+    setHlsQualityLevel(levelIndex) {
+        if (!this._hlsPlayer) {
+            return;
+        }
+
+        this._hlsPlayer.currentLevel = levelIndex;
+        this._hlsPlayer.nextLevel = levelIndex;
+    }
+
     stop(destroyPlayer) {
         const elem = this.#mediaElement;
         const src = this.#currentSrc;
