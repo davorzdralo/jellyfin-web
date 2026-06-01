@@ -267,7 +267,7 @@ function renderAudioSelections(page, mediaSources) {
         return '<option value="' + v.Index + '" ' + selected + '>' + v.DisplayTitle + '</option>';
     }).join('');
 
-    if (tracks.length > 1) {
+    if (tracks.length > 0) {
         select.removeAttribute('disabled');
     } else {
         select.setAttribute('disabled', 'disabled');

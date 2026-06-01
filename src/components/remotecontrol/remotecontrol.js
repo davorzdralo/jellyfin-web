@@ -327,7 +327,7 @@ export default function () {
 
     function updateAudioTracksDisplay(player, context) {
         const supportedCommands = currentPlayerSupportedCommands;
-        buttonVisible(context.querySelector('.btnAudioTracks'), playbackManager.audioTracks(player).length > 1 && supportedCommands.indexOf('SetAudioStreamIndex') != -1);
+        buttonVisible(context.querySelector('.btnAudioTracks'), playbackManager.audioTracks(player).length > 0 && supportedCommands.indexOf('SetAudioStreamIndex') != -1);
     }
 
     function updateSubtitleTracksDisplay(player, context) {

@@ -35,6 +35,7 @@ import { pluginManager } from '../../../components/pluginManager';
 import { PluginType } from '../../../types/plugin.ts';
 
 const HLS_AUDIO_DEBUG = '[hls-audio-debug]';
+const HLS_SUB_DEBUG = '[hls-sub-debug]';
 
 function getOpenedDialog() {
     return document.querySelector('.dialogContainer .dialog.opened');
@@ -220,7 +221,7 @@ export default function (view) {
             toggleSubtitleSync('forceToHide');
         }
 
-        if (playbackManager.audioTracks(player).length > 1) {
+        if (playbackManager.audioTracks(player).length > 0) {
             view.querySelector('.btnAudio').classList.remove('hide');
         } else {
             view.querySelector('.btnAudio').classList.add('hide');
@@ -1109,6 +1110,10 @@ export default function (view) {
         }).then(function (id) {
             if (id) {
                 const index = parseInt(id, 10);
+                console.debug(HLS_SUB_DEBUG, 'secondary subtitle picker selected', {
+                    selectedIndex: index,
+                    currentIndex
+                });
                 if (index !== currentIndex) {
                     playbackManager.setSecondarySubtitleStreamIndex(index, player);
                 }
@@ -1130,6 +1135,17 @@ export default function (view) {
         if (currentIndex == null) {
             currentIndex = -1;
         }
+
+        console.debug(HLS_SUB_DEBUG, 'subtitle picker open', {
+            currentIndex,
+            streams: streams.map(s => ({
+                index: s.Index,
+                displayTitle: s.DisplayTitle,
+                deliveryMethod: s.DeliveryMethod,
+                deliveryUrl: s.DeliveryUrl,
+                path: s.Path
+            }))
+        });
 
         streams.unshift({
             Index: -1,
@@ -1186,6 +1202,10 @@ export default function (view) {
                     }
                 } else {
                     const index = parseInt(id, 10);
+                    console.debug(HLS_SUB_DEBUG, 'subtitle picker selected', {
+                        selectedIndex: index,
+                        currentIndex
+                    });
 
                     if (index !== currentIndex) {
                         playbackManager.setSubtitleStreamIndex(index, player);

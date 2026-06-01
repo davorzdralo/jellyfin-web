@@ -76,6 +76,18 @@ export function enableHlsJsPlayer(runTimeTicks, mediaType) {
 
 let recoverDecodingErrorDate;
 let recoverSwapAudioCodecDate;
+const nonFatalRecoveryTimestamps = {};
+
+function shouldAttemptNonFatalRecovery(detail, now) {
+    const key = detail || 'unknown';
+    const lastAttempt = nonFatalRecoveryTimestamps[key] || 0;
+    if ((now - lastAttempt) < 2000) {
+        return false;
+    }
+    nonFatalRecoveryTimestamps[key] = now;
+    return true;
+}
+
 export function handleHlsJsMediaError(instance, reject) {
     const hlsPlayer = instance._hlsPlayer;
 
@@ -334,6 +346,20 @@ export function bindEventsToHlsPlayer(instance, hls, elem, onErrorFn, resolve, r
                         onErrorInternal(instance, MediaError.FATAL_HLS_ERROR);
                     }
                     break;
+            }
+        }
+
+        if (!data.fatal && data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            const detail = data.details || '';
+            const recoverableNonFatalMediaErrors = ['bufferStalledError', 'fragParsingError'];
+
+            if (recoverableNonFatalMediaErrors.includes(detail)) {
+                const now = window.performance?.now ? performance.now() : Date.now();
+                if (shouldAttemptNonFatalRecovery(detail, now)) {
+                    console.debug('non-fatal media error encountered, attempting recovery: ' + detail);
+                    handleHlsJsMediaError(instance);
+                    hls.startLoad();
+                }
             }
         }
     });

@@ -593,10 +593,12 @@ export class HtmlVideoPlayer {
     }
 
     setSubtitleStreamIndex(index) {
+        console.debug('[hls-sub-debug]', 'HtmlVideoPlayer.setSubtitleStreamIndex', { index });
         this.setCurrentTrackElement(index);
     }
 
     setSecondarySubtitleStreamIndex(index) {
+        console.debug('[hls-sub-debug]', 'HtmlVideoPlayer.setSecondarySubtitleStreamIndex', { index });
         this.setCurrentTrackElement(index, SECONDARY_TEXT_TRACK_INDEX);
     }
 
@@ -1689,6 +1691,20 @@ export class HtmlVideoPlayer {
          */
     setCurrentTrackElement(streamIndex, targetTextTrackIndex) {
         console.debug(`setting new text track index to: ${streamIndex}`);
+
+        if (streamIndex === -1) {
+            // Explicitly disable hls.js/native subtitle tracks as some tracks are not tagged as "manualTrack".
+            if (this._hlsPlayer) {
+                this._hlsPlayer.subtitleTrack = -1;
+            }
+
+            const videoElement = this.#mediaElement;
+            if (videoElement?.textTracks) {
+                for (const track of Array.from(videoElement.textTracks)) {
+                    track.mode = 'disabled';
+                }
+            }
+        }
 
         const mediaStreamTextTracks = getMediaStreamTextTracks(this._currentPlayOptions.mediaSource);
 

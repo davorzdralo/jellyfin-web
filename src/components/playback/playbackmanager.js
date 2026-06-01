@@ -33,6 +33,7 @@ import { bindSkipSegment } from './skipsegment.ts';
 
 const UNLIMITED_ITEMS = -1;
 const HLS_AUDIO_DEBUG = '[hls-audio-debug]';
+const HLS_SUB_DEBUG = '[hls-sub-debug]';
 
 function enableLocalPlaylistManagement(player) {
     if (player.getPlaylist) {
@@ -478,6 +479,15 @@ async function getPlaybackInfo(player, apiClient, item, deviceProfile, mediaSour
     if (options.maxBitrate) {
         query.MaxStreamingBitrate = options.maxBitrate;
     }
+
+    console.debug(HLS_SUB_DEBUG, 'getPlaybackInfo query', {
+        itemId,
+        mediaSourceId,
+        liveStreamId,
+        subtitleStreamIndex: query.SubtitleStreamIndex,
+        secondarySubtitleStreamIndex: query.SecondarySubtitleStreamIndex,
+        audioStreamIndex: query.AudioStreamIndex
+    });
     if (player.enableMediaProbe && !player.enableMediaProbe(item)) {
         query.EnableMediaProbe = false;
     }
@@ -1546,6 +1556,7 @@ export class PlaybackManager {
         self.setSubtitleStreamIndex = function (index, player) {
             player = player || self._currentPlayer;
             if (player && !enableLocalPlaylistManagement(player)) {
+                console.debug(HLS_SUB_DEBUG, 'setSubtitleStreamIndex delegated to player', { index });
                 return player.setSubtitleStreamIndex(index);
             }
 
@@ -1560,6 +1571,13 @@ export class PlaybackManager {
             let selectedTrackElementIndex = -1;
 
             const currentPlayMethod = self.playMethod(player);
+            console.debug(HLS_SUB_DEBUG, 'setSubtitleStreamIndex start', {
+                requestedIndex: index,
+                currentTrackIndex: currentStream?.Index ?? -1,
+                currentTrackDeliveryMethod: currentStream ? getDeliveryMethod(currentStream) : null,
+                newTrackDeliveryMethod: newStream ? getDeliveryMethod(newStream) : null,
+                currentPlayMethod
+            });
 
             if (currentStream && !newStream) {
                 if (getDeliveryMethod(currentStream) === 'Encode' || (getDeliveryMethod(currentStream) === 'Embed' && currentPlayMethod === 'Transcode')) {
@@ -1592,6 +1610,10 @@ export class PlaybackManager {
             }
 
             player.setSubtitleStreamIndex(selectedTrackElementIndex);
+            console.debug(HLS_SUB_DEBUG, 'setSubtitleStreamIndex applied', {
+                requestedIndex: index,
+                selectedTrackElementIndex
+            });
 
             // Also disable secondary subtitles when disabling the primary
             // subtitles, or if it doesn't support a secondary pair
@@ -1600,6 +1622,10 @@ export class PlaybackManager {
             }
 
             getPlayerData(player).subtitleStreamIndex = index;
+            console.debug(HLS_SUB_DEBUG, 'setSubtitleStreamIndex stored player data', {
+                subtitleStreamIndex: getPlayerData(player).subtitleStreamIndex,
+                secondarySubtitleStreamIndex: getPlayerData(player).secondarySubtitleStreamIndex
+            });
         };
 
         self.setSecondarySubtitleStreamIndex = function (index, player) {
@@ -1774,6 +1800,13 @@ export class PlaybackManager {
                     allowAudioStreamCopy: params.AllowAudioStreamCopy
                 };
 
+                console.debug(HLS_SUB_DEBUG, 'changeStream resolved indexes', {
+                    params,
+                    audioStreamIndex,
+                    subtitleStreamIndex,
+                    secondarySubtitleStreamIndex
+                });
+
                 console.debug(HLS_AUDIO_DEBUG, 'changeStream options', {
                     requestedParams: params,
                     resolvedAudioStreamIndex: audioStreamIndex,
@@ -1786,6 +1819,21 @@ export class PlaybackManager {
                 getPlaybackInfo(player, apiClient, currentItem, deviceProfile, currentMediaSource.Id, liveStreamId, options).then(function (result) {
                     if (validatePlaybackInfoResult(self, result)) {
                         currentMediaSource = result.MediaSources[0];
+                        console.debug(HLS_SUB_DEBUG, 'changeStream playbackInfo result', {
+                            mediaSourcePath: currentMediaSource?.Path,
+                            defaultSubtitleStreamIndex: currentMediaSource?.DefaultSubtitleStreamIndex,
+                            defaultSecondarySubtitleStreamIndex: currentMediaSource?.DefaultSecondarySubtitleStreamIndex,
+                            subtitleStreams: (currentMediaSource?.MediaStreams || [])
+                                .filter(s => s.Type === 'Subtitle')
+                                .map(s => ({
+                                    index: s.Index,
+                                    deliveryMethod: s.DeliveryMethod,
+                                    deliveryUrl: s.DeliveryUrl,
+                                    path: s.Path,
+                                    isExternalUrl: s.IsExternalUrl,
+                                    isDefault: s.IsDefault
+                                }))
+                        });
 
                         const streamInfo = createStreamInfo(apiClient, currentItem.MediaType, currentItem, currentMediaSource, ticks, player);
                         console.debug(HLS_AUDIO_DEBUG, 'changeStream streamInfo', {
@@ -3982,8 +4030,15 @@ export class PlaybackManager {
 
     getSubtitleUrl(textStream, serverId) {
         const apiClient = ServerConnections.getApiClient(serverId);
-
-        return !textStream.IsExternalUrl ? apiClient.getUrl(textStream.DeliveryUrl) : textStream.DeliveryUrl;
+        const resolved = !textStream.IsExternalUrl ? apiClient.getUrl(textStream.DeliveryUrl) : textStream.DeliveryUrl;
+        console.debug(HLS_SUB_DEBUG, 'getSubtitleUrl resolved', {
+            streamIndex: textStream?.Index,
+            deliveryUrl: textStream?.DeliveryUrl,
+            path: textStream?.Path,
+            isExternalUrl: textStream?.IsExternalUrl,
+            resolved
+        });
+        return resolved;
     }
 
     stop(player) {
